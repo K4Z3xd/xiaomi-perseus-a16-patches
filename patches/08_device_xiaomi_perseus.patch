@@ -1,0 +1,164 @@
+diff --git a/AndroidProducts.mk b/AndroidProducts.mk
+index e50ec8b..151bacf 100644
+--- a/AndroidProducts.mk
++++ b/AndroidProducts.mk
+@@ -1,8 +1,7 @@
+-#
+-# Copyright (C) 2019 The LineageOS Project
+-#
+-# SPDX-License-Identifier: Apache-2.0
+-#
+-
+ PRODUCT_MAKEFILES := \
+     $(LOCAL_DIR)/lineage_perseus.mk
++
++COMMON_LUNCH_CHOICES := \
++    lineage_perseus-user \
++    lineage_perseus-userdebug \
++    lineage_perseus-eng
+diff --git a/BoardConfig.mk b/BoardConfig.mk
+index 9761633..24a6469 100644
+--- a/BoardConfig.mk
++++ b/BoardConfig.mk
+@@ -43,3 +43,10 @@ DEVICE_MANIFEST_FILE += $(DEVICE_PATH)/manifest.xml
+ 
+ # Inherit from the proprietary version
+ include vendor/xiaomi/perseus/BoardConfigVendor.mk
++
++# Vanilla build: disable 2GB GApps reserved padding
++WITHOUT_RESERVED_SIZE := true
++BOARD_PRODUCTIMAGE_PARTITION_RESERVED_SIZE := 67108864
++
++# Symlink /metadata -> /cache/metadata for aconfigd on legacy devices without /metadata partition
++BOARD_ROOT_EXTRA_SYMLINKS += /cache/metadata:/metadata
+diff --git a/device.mk b/device.mk
+index 386bafa..da32c49 100644
+--- a/device.mk
++++ b/device.mk
+@@ -51,7 +51,7 @@ PRODUCT_COPY_FILES += \
+     $(LOCAL_PATH)/audio/sound_trigger_platform_info.xml:$(TARGET_COPY_OUT_VENDOR)/etc/sound_trigger_platform_info.xml
+ 
+ # Camera
+-$(call soong_config_set,camera,override_format_from_reserved,true)
++$(call soong_config_set_bool,camera,override_format_from_reserved,true)
+ 
+ # Device fstab
+ PRODUCT_PACKAGES += \
+@@ -104,3 +104,8 @@ PRODUCT_SOONG_NAMESPACES += \
+ # WiFi
+ PRODUCT_PACKAGES += \
+     TargetWifiOverlay
++
++# Flat Google Play Services for Kernel 4.9 (no EROFS support for gmssystem APEX)
++PRODUCT_PACKAGES += \
++
++PRODUCT_COPY_FILES += \
+diff --git a/lineage_perseus.mk b/lineage_perseus.mk
+index 6e00e11..b811369 100644
+--- a/lineage_perseus.mk
++++ b/lineage_perseus.mk
+@@ -1,23 +1,44 @@
+ #
+-# Copyright (C) 2019-2020,2022 The LineageOS Project
++# Copyright (C) 2018-2026 The LineageOS Project
+ #
+ # SPDX-License-Identifier: Apache-2.0
+ #
+ 
+-$(call inherit-product, device/xiaomi/perseus/device.mk)
++# Inherit from those products. Most specific first.
++$(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
++$(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
+ 
+-# Inherit some common Lineage stuff.
++# Inherit some common Lineage/AxionOS stuff.
+ $(call inherit-product, vendor/lineage/config/common_full_phone.mk)
+ 
+-# Device identifier. This must come after all inclusions.
+-PRODUCT_NAME := lineage_perseus
++# Inherit from perseus device
++$(call inherit-product, device/xiaomi/perseus/device.mk)
++
++# Vanilla (no GMS)
++WITH_GMS := false
++
++# AxionOS device info
++AXION_MAINTAINER := builder
++AXION_PROCESSOR := Snapdragon_845
++AXION_CAMERA_REAR_INFO := 12+12MP
++AXION_CAMERA_FRONT_INFO := 24+2MP
++
+ PRODUCT_DEVICE := perseus
++PRODUCT_NAME := lineage_perseus
+ PRODUCT_BRAND := Xiaomi
+ PRODUCT_MODEL := Mi MIX 3
+ PRODUCT_MANUFACTURER := Xiaomi
+ 
++PRODUCT_GMS_CLIENTID_BASE := android-xiaomi
++
+ PRODUCT_BUILD_PROP_OVERRIDES += \
+-    BuildDesc="perseus-user 10 QKQ1.190828.002 V11.0.3.0.QEEMIXM release-keys" \
+-    BuildFingerprint=Xiaomi/perseus/perseus:10/QKQ1.190828.002/V11.0.3.0.QEEMIXM:user/release-keys
++    BuildDesc="perseus-user 10 QKQ1.190828.002 V12.0.2.0.QEEMIXM release-keys" \
++    BuildFingerprint=Xiaomi/perseus/perseus:10/QKQ1.190828.002/V12.0.2.0.QEEMIXM:user/release-keys
+ 
+-PRODUCT_GMS_CLIENTID_BASE := android-xiaomi
++# Prebuilt Google Apps (Gboard + Chrome only, replacing LatinIME & Jelly)
++PRODUCT_SOONG_NAMESPACES += \
++    vendor/gms/common
++
++PRODUCT_PACKAGES += \
++    LatinIMEGooglePrebuilt \
++    ChromePrebuilt
+diff --git a/nfc/libnfc-nxp.conf b/nfc/libnfc-nxp.conf
+index 1bc4bc3..a26d43d 100644
+--- a/nfc/libnfc-nxp.conf
++++ b/nfc/libnfc-nxp.conf
+@@ -99,7 +99,7 @@ NXP_NFC_MERGE_RF_PARAMS={20, 02, 04, 01, 85, 01, 01}
+ 
+ ###############################################################################
+ # Standby enable settings
+-NXP_CORE_STANDBY={2F, 00, 01, 01}
++NXP_CORE_STANDBY={2F, 00, 01, 00}
+ 
+ ###############################################################################
+ # NXP TVDD configurations settings
+diff --git a/overlay/frameworks/base/core/res/res/values/dimens.xml b/overlay/frameworks/base/core/res/res/values/dimens.xml
+index 34a4441..866cf4a 100644
+--- a/overlay/frameworks/base/core/res/res/values/dimens.xml
++++ b/overlay/frameworks/base/core/res/res/values/dimens.xml
+@@ -13,7 +13,6 @@
+  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
+-*/
+ -->
+ <resources>
+     <!-- Radius of the software rounded corners at the top of the display in its natural
+@@ -23,4 +22,9 @@
+     <!-- Radius of the software rounded corners at the bottom of the display in its natural
+         orientation. If zero, the value of rounded_corner_radius is used. -->
+     <dimen name="rounded_corner_radius_bottom">85.0px</dimen>
++
++    <!-- Status bar height tuned to match Mi Mix 3 rounded corners cleanly -->
++    <dimen name="status_bar_height_portrait">32dp</dimen>
++    <dimen name="status_bar_height_landscape">28dp</dimen>
++    <dimen name="rounded_corner_content_padding">12dp</dimen>
+ </resources>
+diff --git a/overlay/frameworks/base/packages/SystemUI/res/values/dimens.xml b/overlay/frameworks/base/packages/SystemUI/res/values/dimens.xml
+index 731697a..5614070 100644
+--- a/overlay/frameworks/base/packages/SystemUI/res/values/dimens.xml
++++ b/overlay/frameworks/base/packages/SystemUI/res/values/dimens.xml
+@@ -13,8 +13,10 @@
+  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
+-*/
+ -->
+ <resources>
+-    <dimen name="rounded_corner_content_padding">10dp</dimen>
++    <dimen name="rounded_corner_content_padding">12dp</dimen>
++    <dimen name="status_bar_padding_start">10dp</dimen>
++    <dimen name="status_bar_padding_end">10dp</dimen>
++    <dimen name="status_bar_padding_top">2dp</dimen>
+ </resources>

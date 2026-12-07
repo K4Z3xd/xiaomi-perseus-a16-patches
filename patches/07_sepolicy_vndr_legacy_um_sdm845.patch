@@ -1,0 +1,153 @@
+diff --git a/SEPolicy.mk b/SEPolicy.mk
+index 707b334..2ed7e91 100755
+--- a/SEPolicy.mk
++++ b/SEPolicy.mk
+@@ -32,7 +32,7 @@ PRODUCT_PRIVATE_SEPOLICY_DIRS := \
+     $(QSSI_SEPOLICY_PATH)/generic/product/private \
+     $(QSSI_SEPOLICY_PATH)/qva/product/private
+ 
+-ifeq (,$(filter sdm845 sdm710, $(TARGET_BOARD_PLATFORM)))
++ifeq (,$(filter sdm710, $(TARGET_BOARD_PLATFORM)))
+     BOARD_VENDOR_SEPOLICY_DIRS := \
+        $(BOARD_VENDOR_SEPOLICY_DIRS) \
+        $(SEPOLICY_PATH) \
+@@ -43,7 +43,9 @@ ifeq (,$(filter sdm845 sdm710, $(TARGET_BOARD_PLATFORM)))
+ 
+     ifeq ($(TARGET_SEPOLICY_DIR),)
+       BOARD_VENDOR_SEPOLICY_DIRS += $(SEPOLICY_PATH)/generic/vendor/$(TARGET_BOARD_PLATFORM)
++      ifneq ($(wildcard $(SEPOLICY_PATH)/qva/vendor/$(TARGET_BOARD_PLATFORM)),)
+       BOARD_VENDOR_SEPOLICY_DIRS += $(SEPOLICY_PATH)/qva/vendor/$(TARGET_BOARD_PLATFORM)
++      endif
+     else
+       BOARD_VENDOR_SEPOLICY_DIRS += $(SEPOLICY_PATH)/generic/vendor/$(TARGET_SEPOLICY_DIR)
+       BOARD_VENDOR_SEPOLICY_DIRS += $(SEPOLICY_PATH)/qva/vendor/$(TARGET_SEPOLICY_DIR)
+@@ -65,7 +67,7 @@ ifeq (,$(filter sdm845 sdm710, $(TARGET_BOARD_PLATFORM)))
+     endif
+ endif
+ 
+-ifneq (,$(filter sdm845 sdm710, $(TARGET_BOARD_PLATFORM)))
++ifneq (,$(filter sdm710, $(TARGET_BOARD_PLATFORM)))
+     BOARD_VENDOR_SEPOLICY_DIRS := \
+                  $(BOARD_VENDOR_SEPOLICY_DIRS) \
+                  $(SEPOLICY_PATH) \
+diff --git a/generic/vendor/lito/file_contexts b/generic/vendor/lito/file_contexts
+index def8392..f88aa5b 100644
+--- a/generic/vendor/lito/file_contexts
++++ b/generic/vendor/lito/file_contexts
+@@ -174,7 +174,7 @@
+ /dev/block/platform/soc/7c4000.sdhci/by-name/limits-cdsp                        u:object_r:vendor_limits_block_device:s0
+ 
+ # FBE
+-/(vendor|system/vendor)/bin/init.qti.qseecomd.sh                                u:object_r:vendor_init-qti-fbe-sh_exec:s0
++# /(vendor|system/vendor)/bin/init.qti.qseecomd.sh                                u:object_r:vendor_init-qti-fbe-sh_exec:s0
+ /(vendor|system/vendor)/bin/init\.qti\.can\.sh                                  u:object_r:vendor_qti_init_shell_exec:s0
+ 
+ ##################################
+diff --git a/generic/vendor/msmsteppe/file_contexts b/generic/vendor/msmsteppe/file_contexts
+index a0bddf3..c550c55 100644
+--- a/generic/vendor/msmsteppe/file_contexts
++++ b/generic/vendor/msmsteppe/file_contexts
+@@ -157,7 +157,7 @@
+ /dev/block/platform/soc/7c4000.sdhci/by-name/rawdump                            u:object_r:vendor_rawdump_block_device:s0
+ 
+ # FBE
+-/(vendor|system/vendor)/bin/init.qti.qseecomd.sh                                u:object_r:vendor_init-qti-fbe-sh_exec:s0
++# /(vendor|system/vendor)/bin/init.qti.qseecomd.sh                                u:object_r:vendor_init-qti-fbe-sh_exec:s0
+ /(vendor|system/vendor)/bin/init\.qti\.can\.sh                                  u:object_r:vendor_qti_init_shell_exec:s0
+ 
+ ##################################
+diff --git a/generic/vendor/sdm845/file_contexts b/generic/vendor/sdm845/file_contexts
+index e85a993..b7e04e2 100644
+--- a/generic/vendor/sdm845/file_contexts
++++ b/generic/vendor/sdm845/file_contexts
+@@ -93,9 +93,9 @@
+ 
+ /vendor/lib(64)?/hw/gralloc\.sdm845\.so    u:object_r:same_process_hal_file:s0
+ /vendor/lib(64)?/hw/vulkan\.sdm845\.so     u:object_r:same_process_hal_file:s0
+-/(vendor|system/vendor)/bin/hdcp_srm       u:object_r:vendor_hdcp_srm_exec:s0
++# /(vendor|system/vendor)/bin/hdcp_srm       u:object_r:vendor_hdcp_srm_exec:s0
+ 
+ # FBE
+-/(vendor|system/vendor)/bin/init.qti.qseecomd.sh    u:object_r:vendor_init-qti-fbe-sh_exec:s0
++# /(vendor|system/vendor)/bin/init.qti.qseecomd.sh    u:object_r:vendor_init-qti-fbe-sh_exec:s0
+ 
+ /sys/devices/platform/soc/17d41000.qcom,cpucc/17d41000.qcom,cpucc:qcom,wil6210/subsys8/name u:object_r:vendor_sysfs_ssr:s0
+diff --git a/generic/vendor/test/file_contexts b/generic/vendor/test/file_contexts
+index fa43a6c..a8df015 100644
+--- a/generic/vendor/test/file_contexts
++++ b/generic/vendor/test/file_contexts
+@@ -30,7 +30,7 @@
+ /(vendor|system/vendor)/bin/qmi-framework-tests/qmi_test.*      u:object_r:vendor_qmi_test_service_exec:s0
+ 
+ /(vendor|system/vendor)/bin/diag_dci_client      u:object_r:vendor_diagdciclient_exec:s0
+-/vendor/bin/diag-router         u:object_r:vendor_diag-router_exec:s0
++# /vendor/bin/diag-router         u:object_r:vendor_diag-router_exec:s0
+ /(vendor|system/vendor)/bin/ptt_socket_app      u:object_r:vendor_wcnss_service_exec:s0
+ /(vendor|system/vendor)/bin/athdiag             u:object_r:vendor_wcnss_service_exec:s0
+ /(vendor|system/vendor)/bin/cld-fwlog-netlink                   u:object_r:vendor_wcnss_service_exec:s0
+@@ -85,7 +85,7 @@
+ 
+ /(vendor|system/vendor)/bin/sns.*               u:object_r:vendor_sensors_test_exec:s0
+ #for testscripts support
+-/(vendor|system/vendor)/bin/init\.qcom\.vendor\.testscripts\.sh u:object_r:vendor-qti-testscripts_exec:s0
++# /(vendor|system/vendor)/bin/init\.qcom\.vendor\.testscripts\.sh u:object_r:vendor-qti-testscripts_exec:s0
+ #TODO: coredump_file need have a attribute of data_file_type and
+ # is going to show compile time issue need to fix this
+ #Context for GPU applications
+diff --git a/qva/vendor/atoll/file_contexts b/qva/vendor/atoll/file_contexts
+index 49f1952..6f9c1a2 100644
+--- a/qva/vendor/atoll/file_contexts
++++ b/qva/vendor/atoll/file_contexts
+@@ -161,7 +161,7 @@
+ /dev/block/platform/soc/7c4000.sdhci/by-name/rawdump                            u:object_r:vendor_rawdump_block_device:s0
+ 
+ # FBE
+-/(vendor|system/vendor)/bin/init.qti.qseecomd.sh                                u:object_r:vendor_init-qti-fbe-sh_exec:s0
++# /(vendor|system/vendor)/bin/init.qti.qseecomd.sh                                u:object_r:vendor_init-qti-fbe-sh_exec:s0
+ /(vendor|system/vendor)/bin/init\.qti\.can\.sh                                  u:object_r:vendor_qti_init_shell_exec:s0
+ 
+ #QFPROM0 file access
+diff --git a/qva/vendor/bengal/file_contexts b/qva/vendor/bengal/file_contexts
+index ef067a5..5369c21 100644
+--- a/qva/vendor/bengal/file_contexts
++++ b/qva/vendor/bengal/file_contexts
+@@ -159,7 +159,7 @@
+ /dev/block/platform/soc/4744000.sdhci/by-name/super             u:object_r:super_block_device:s0
+ 
+ # FBE
+-/vendor/bin/init.qti.qseecomd.sh                                u:object_r:vendor_init-qti-fbe-sh_exec:s0
++# /vendor/bin/init.qti.qseecomd.sh                                u:object_r:vendor_init-qti-fbe-sh_exec:s0
+ 
+ ##################################
+ # same process HAL libs
+diff --git a/qva/vendor/test/file_contexts b/qva/vendor/test/file_contexts
+index 6697e75..c88534e 100644
+--- a/qva/vendor/test/file_contexts
++++ b/qva/vendor/test/file_contexts
+@@ -27,10 +27,10 @@
+ 
+ /vendor/bin/Loopback_native 	                                    u:object_r:vendor_qtiloopback_native_exec:s0
+ /vendor/bin/qttestservice                                           u:object_r:vendor_qttestservice_exec:s0
+-/vendor/bin/init.fda.script.sh                                      u:object_r:vendor-qti-testscripts_exec:s0
+-/vendor/bin/init.fda.am.sh                                          u:object_r:vendor-qti-testscripts_exec:s0
++# /vendor/bin/init.fda.script.sh                                      u:object_r:vendor-qti-testscripts_exec:s0
++# /vendor/bin/init.fda.am.sh                                          u:object_r:vendor-qti-testscripts_exec:s0
+ /(vendor|system/vendor)/bin/hw/vendor\.qti\.hardware\.debugutils@1\.0-service        u:object_r:vendor_hal_debugutils_default_exec:s0
+ 
+ #wifimyftm daemon
+ /(vendor|system/vendor)/bin/wifimyftm                               u:object_r:vendor_wifimyftmsvc_exec:s0
+-/vendor/bin/init\.qcom\.debug\.sh                                   u:object_r:vendor-qti-testscripts_exec:s0
++# /vendor/bin/init\.qcom\.debug\.sh                                   u:object_r:vendor-qti-testscripts_exec:s0
+diff --git a/qva/vendor/trinket/file_contexts b/qva/vendor/trinket/file_contexts
+index c7abebf..d99c2ff 100644
+--- a/qva/vendor/trinket/file_contexts
++++ b/qva/vendor/trinket/file_contexts
+@@ -247,7 +247,7 @@
+ /dev/block/platform/soc/4744000.sdhci/by-name/rawdump                            u:object_r:vendor_rawdump_block_device:s0
+ 
+ # FBE
+-/(vendor|system/vendor)/bin/init.qti.qseecomd.sh                                u:object_r:vendor_init-qti-fbe-sh_exec:s0
++# /(vendor|system/vendor)/bin/init.qti.qseecomd.sh                                u:object_r:vendor_init-qti-fbe-sh_exec:s0
+ /(vendor|system/vendor)/bin/init\.qti\.can\.sh                                  u:object_r:vendor_qti_init_shell_exec:s0
+ 
+ ##################################

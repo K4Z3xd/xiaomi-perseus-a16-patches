@@ -1,0 +1,13 @@
+# Vendor HAL SELinux rules for Android 17 Enforcing on Kernel 4.9 (sdm845)
+allow hal_sensors_default ion_device:chr_file { ioctl open read };
+allow hal_power_default vendor_latency_device:chr_file { open write };
+allow hal_audio_default sysfs:dir { open };
+allow hal_bluetooth_default vendor_convergence_data_file:file { open read };
+allow hal_camera_default self:{ socket qipcrtr_socket } create_socket_perms;
+allowxperm hal_camera_default self:{ socket qipcrtr_socket } ioctl msm_sock_ipc_ioctls;
+allow hal_camera_default vendor_persist_sensors_file:dir { search };
+allow hal_camera_default vendor_persist_sensors_file:file r_file_perms;
+allow hal_camera_default mnt_vendor_file:dir { search };
+allow vendor_hal_imsrtp self:socket create_socket_perms_no_ioctl;
+allow vendor_thermal-engine self:capability2 { wake_alarm };
+allow vendor_time_daemon self:socket create_socket_perms_no_ioctl;

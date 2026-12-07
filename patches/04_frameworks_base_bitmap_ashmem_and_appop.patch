@@ -1,0 +1,40 @@
+diff --git a/libs/hwui/jni/Bitmap.cpp b/libs/hwui/jni/Bitmap.cpp
+index 4ca72f00e..9b84ef34a 100644
+--- a/libs/hwui/jni/Bitmap.cpp
++++ b/libs/hwui/jni/Bitmap.cpp
+@@ -784,7 +784,17 @@ static binder_status_t writeBlob(AParcel* parcel, uint64_t bitmapId, const SkBit
+                                             bitmap.width(), bitmap.height(), size);
+         base::unique_fd fd;
+ 
+-        if (com::android::graphics::hwui::flags::bitmap_use_memfd()) {
++        static const bool sSupportsMemfdFutureWrite = []() {
++            base::unique_fd probeFd(
++                    syscall(__NR_memfd_create, "bitmap_seal_probe", MFD_CLOEXEC | MFD_ALLOW_SEALING));
++            if (probeFd.get() < 0) {
++                return false;
++            }
++            return fcntl(probeFd.get(), F_ADD_SEALS,
++                         F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_FUTURE_WRITE) == 0;
++        }();
++
++        if (com::android::graphics::hwui::flags::bitmap_use_memfd() && sSupportsMemfdFutureWrite) {
+             fd.reset(syscall(__NR_memfd_create, ashmemId.c_str(), MFD_CLOEXEC | MFD_ALLOW_SEALING));
+             if (fd.get() < 0) {
+                 return STATUS_NO_MEMORY;
+diff --git a/services/permission/java/com/android/server/permission/access/appop/AppOpService.kt b/services/permission/java/com/android/server/permission/access/appop/AppOpService.kt
+index 73f1033f3..bc077670d 100644
+--- a/services/permission/java/com/android/server/permission/access/appop/AppOpService.kt
++++ b/services/permission/java/com/android/server/permission/access/appop/AppOpService.kt
+@@ -124,11 +124,7 @@ class AppOpService(private val service: AccessCheckingService) : AppOpsCheckingS
+                 // Multiple ops might map to a single permission but only one is considered the
+                 // runtime appop calculations.
+                 if (appOpCode == AppOpsManager.permissionToOpCode(permissionName)) {
+-                    val permission =
+-                        checkNotNull(permissions[permissionName]) {
+-                            "Missing permission definition for permission \"$permissionName\"" +
+-                                " associated with app op $appOpCode"
+-                        }
++                    val permission = permissions[permissionName] ?: return@let
+                     if (permission.isRuntime) {
+                         runtimePermissionNameToAppOp[permissionName] = appOpCode
+                         runtimeAppOpToPermissionNames[appOpCode] = permissionName

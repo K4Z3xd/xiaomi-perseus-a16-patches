@@ -1,0 +1,406 @@
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index a8502d8..a2cc86a 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -55,8 +55,7 @@ MAX_EGL_CACHE_SIZE := 2048*1024
+ DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE := \
+     hardware/qcom-caf/common/vendor_framework_compatibility_matrix.xml \
+     hardware/qcom-caf/common/vendor_framework_compatibility_matrix_legacy.xml \
+-    hardware/xiaomi/vintf/xiaomi_framework_compatibility_matrix.xml \
+-    vendor/lineage/config/device_framework_matrix.xml
++    hardware/xiaomi/vintf/xiaomi_framework_compatibility_matrix.xml
+ DEVICE_MANIFEST_FILE := $(COMMON_PATH)/manifest.xml
+ DEVICE_MATRIX_FILE := hardware/qcom-caf/common/compatibility_matrix.xml
+ 
+@@ -161,3 +160,6 @@ WPA_SUPPLICANT_VERSION := VER_0_8_X
+ 
+ # Inherit from the proprietary version
+ include vendor/xiaomi/sdm845-common/BoardConfigVendor.mk
++
++# Kernel 4.9 does not support userfaultfd GC
++OVERRIDE_ENABLE_UFFD_GC := false
+diff --git a/lineage.dependencies b/lineage.dependencies
+deleted file mode 100644
+index 75745b4..0000000
+--- a/lineage.dependencies
++++ /dev/null
+@@ -1,10 +0,0 @@
+-[
+-  {
+-    "repository": "android_hardware_xiaomi",
+-    "target_path": "hardware/xiaomi"
+-  },
+-  {
+-    "repository": "android_kernel_xiaomi_sdm845",
+-    "target_path": "kernel/xiaomi/sdm845"
+-  }
+-]
+diff --git a/manifest.xml b/manifest.xml
+index 09ee93b..4c5be55 100644
+--- a/manifest.xml
++++ b/manifest.xml
+@@ -25,7 +25,7 @@ WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+ OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ -->
+-<manifest version="1.0" type="device" target-level="5">
++<manifest version="1.0" type="device" target-level="7">
+     <hal format="hidl">
+         <name>android.hardware.audio</name>
+         <transport>hwbinder</transport>
+diff --git a/parts/res/values/strings.xml b/parts/res/values/strings.xml
+index bfa5ae1..85ef1e4 100644
+--- a/parts/res/values/strings.xml
++++ b/parts/res/values/strings.xml
+@@ -68,4 +68,6 @@
+     <string name="thermal_dialer">Dialer</string>
+     <string name="thermal_gaming">Gaming</string>
+     <string name="thermal_streaming">Streaming</string>
++    <string name="doze_settings_help_title">Help</string>
++    <string name="doze_settings_help_text">These features use sensor events to trigger Ambient Display.</string>
+ </resources>
+diff --git a/product.prop b/product.prop
+index fe68a90..ca8b61e 100644
+--- a/product.prop
++++ b/product.prop
+@@ -10,5 +10,5 @@ ro.lmk.upgrade_pressure=100
+ ro.lmk.downgrade_pressure=100
+ ro.lmk.kill_heaviest_task=true
+ ro.lmk.kill_timeout_ms=100
+-ro.lmk.use_minfree_levels=true
++ro.lmk.use_minfree_levels=false
+ ro.lmk.log_stats=true
+diff --git a/sdm845.mk b/sdm845.mk
+index 480b1bc..eac217d 100644
+--- a/sdm845.mk
++++ b/sdm845.mk
+@@ -14,7 +14,7 @@ $(call inherit-product, frameworks/native/build/phone-xhdpi-6144-dalvik-heap.mk)
+ # Add common definitions for Qualcomm
+ $(call inherit-product, hardware/qcom-caf/common/common.mk)
+ 
+-PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := true
++PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
+ 
+ # Overlays
+ DEVICE_PACKAGE_OVERLAYS += \
+@@ -119,7 +119,6 @@ PRODUCT_PACKAGES += \
+ 
+ # Configstore
+ PRODUCT_PACKAGES += \
+-    disable_configstore
+ 
+ # Context Hub
+ PRODUCT_PACKAGES += \
+@@ -218,6 +217,8 @@ PRODUCT_USE_DYNAMIC_PARTITIONS := true
+ # Power
+ PRODUCT_PACKAGES += \
+     android.hardware.power-service.lineage-libperfmgr \
++    libperfmgr \
++    libaudioroute-v34 \
+     libqti-perfd-client
+ 
+ PRODUCT_COPY_FILES += \
+@@ -252,6 +253,7 @@ PRODUCT_SOONG_NAMESPACES += \
+     $(LOCAL_PATH) \
+     hardware/google/interfaces \
+     hardware/google/pixel \
++    hardware/google/pixel/power-libperfmgr \
+     hardware/lineage/interfaces/power-libperfmgr \
+     hardware/qcom-caf/common/libqti-perfd-client \
+     hardware/xiaomi \
+@@ -304,3 +306,6 @@ PRODUCT_PACKAGES += \
+ 
+ # Inherit the proprietary files
+ $(call inherit-product, vendor/xiaomi/sdm845-common/sdm845-common-vendor.mk)
++
++# Android 17: sdm845 display stack provides IMapper 2.1
++$(call soong_config_set_bool,libui,legacy_gralloc,true)
+diff --git a/sepolicy/private/xiaomiparts_app.te b/sepolicy/private/xiaomiparts_app.te
+index d3c3797..590b432 100644
+--- a/sepolicy/private/xiaomiparts_app.te
++++ b/sepolicy/private/xiaomiparts_app.te
+@@ -1,4 +1,4 @@
+-type xiaomiparts_app, domain;
++type xiaomiparts_app, domain, coredomain;
+ typeattribute xiaomiparts_app mlstrustedsubject;
+ 
+ app_domain(xiaomiparts_app)
+diff --git a/sepolicy/vendor/appdomain.te b/sepolicy/vendor/appdomain.te
+index c95bf2b..b510ce2 100644
+--- a/sepolicy/vendor/appdomain.te
++++ b/sepolicy/vendor/appdomain.te
+@@ -1 +1 @@
+-get_prop(appdomain, camera_prop)
++get_prop(appdomain, vendor_camera_prop)
+diff --git a/sepolicy/vendor/file_contexts b/sepolicy/vendor/file_contexts
+index ff9df4f..ef473f6 100644
+--- a/sepolicy/vendor/file_contexts
++++ b/sepolicy/vendor/file_contexts
+@@ -24,7 +24,7 @@
+ /vendor/bin/ignss_2_0                         u:object_r:hal_gnss_default_exec:s0
+ /vendor/bin/lhd                               u:object_r:lhd_exec:s0
+ /vendor/bin/mlipayd@1\.1                      u:object_r:hal_mlipay_default_exec:s0
+-/vendor/bin/nv_mac                            u:object_r:wcnss_service_exec:s0
++/vendor/bin/nv_mac                            u:object_r:vendor_wcnss_service_exec:s0
+ 
+ # Fingerprint devices
+ /dev/goodix_fp                                u:object_r:fingerprint_device:s0
+@@ -40,26 +40,29 @@
+ /sys/devices/platform/soc/[0-9]+\.spi/spi_master/spi[0-9]+/spi[0-9]+\.0/nstandby   u:object_r:sysfs_gps:s0
+ 
+ # Graphics nodes
+-/sys/devices/platform/soc/[a-z0-9]+.qcom,mdss_mdp/drm/card([0-3])+/card([0-3])+-DSI-1/disp_param        u:object_r:sysfs_graphics:s0
+-/sys/devices/platform/soc/[a-z0-9]+.qcom,mdss_mdp/drm/card([0-3])+/card([0-3])+-DSI-1/hbm_status        u:object_r:sysfs_graphics:s0
+-/sys/devices/platform/soc/[a-z0-9]+.qcom,mdss_mdp/drm/card([0-3])+/card([0-3])+-DSI-1/panel_info        u:object_r:sysfs_graphics:s0
+-/sys/devices/platform/soc/soc:qcom,dsi-display-primary/fod_ui                                           u:object_r:sysfs_graphics:s0
++/sys/devices/platform/soc/[a-z0-9]+.qcom,mdss_mdp/drm/card([0-3])+/card([0-3])+-DSI-1/disp_param        u:object_r:vendor_sysfs_graphics:s0
++/sys/devices/platform/soc/[a-z0-9]+.qcom,mdss_mdp/drm/card([0-3])+/card([0-3])+-DSI-1/hbm_status        u:object_r:vendor_sysfs_graphics:s0
++/sys/devices/platform/soc/[a-z0-9]+.qcom,mdss_mdp/drm/card([0-3])+/card([0-3])+-DSI-1/panel_info        u:object_r:vendor_sysfs_graphics:s0
++/sys/devices/platform/soc/soc:qcom,dsi-display-primary/fod_ui                                           u:object_r:vendor_sysfs_graphics:s0
+ 
+ # Leds nodes
+ /sys/devices/platform/soc/[a-z0-9]+.i2c/i2c-[0-9]/[0-9]-[a-z0-9]+/leds/ir(/.*)?                         u:object_r:sysfs_leds:s0
+ 
+ # HALs
+ /vendor/bin/hw/android\.hardware\.biometrics\.fingerprint-service\.xiaomi                               u:object_r:hal_fingerprint_default_exec:s0
+-/vendor/bin/hw/android\.hardware\.neuralnetworks@1\.2-service-qti                                       u:object_r:hal_neuralnetworks_default_exec:s0
++/vendor/bin/hw/android\.hardware\.neuralnetworks@1\.2-service-qti                                       u:object_r:vendor_hal_neuralnetworks_default_exec:s0
+ /vendor/bin/hw/vendor\.lineage\.livedisplay-service\.xiaomi_sdm845                                      u:object_r:hal_lineage_livedisplay_qti_exec:s0
+ 
+ # Persist files
+-/mnt/vendor/persist/audio(/.*)?               u:object_r:persist_audio_file:s0
++# A17_DUP: /mnt/vendor/persist/audio(/.*)?               u:object_r:persist_audio_file:s0
+ /mnt/vendor/persist/camera(/.*)?              u:object_r:persist_camera_file:s0
+ 
+ # Sensors nodes
+-/sys/devices/virtual/touch/tp_dev/fp_state                                                              u:object_r:sysfs_sensors:s0
++/sys/devices/virtual/touch/tp_dev/fp_state                                                              u:object_r:vendor_sysfs_sensors:s0
+ 
+ # Sockets
+ /dev/socket/audio_hw_socket                   u:object_r:audio_socket:s0
+ /dev/socket/gps                               u:object_r:gps_socket:s0
++
++# Android 17 dropped /dev/ion from platform file_contexts
++# DUP: /dev/ion                                        u:object_r:ion_device:s0
+diff --git a/sepolicy/vendor/genfs_contexts b/sepolicy/vendor/genfs_contexts
+index 432848d..ff977a7 100644
+--- a/sepolicy/vendor/genfs_contexts
++++ b/sepolicy/vendor/genfs_contexts
+@@ -1,12 +1,12 @@
+-genfscon proc /sys/kernel/sched_autogroup_enabled     u:object_r:proc_sched:s0
++# DUP: genfscon proc /sys/kernel/sched_autogroup_enabled     u:object_r:proc_sched:s0
+ genfscon proc /sys/kernel/sched_boost                 u:object_r:proc_sched:s0
+ genfscon proc /tp_fw_version       u:object_r:proc_tp:s0
+ genfscon proc /tp_lockdown_info    u:object_r:proc_tp:s0
+ 
+ genfscon sysfs /devices/platform/soc/a88000.i2c/i2c-0/0-0061/power_supply/idt  u:object_r:sysfs_wireless_supply:s0
+-genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/idle_state          u:object_r:sysfs_graphics:s0
++genfscon sysfs /devices/platform/soc/ae00000.qcom,mdss_mdp/idle_state          u:object_r:vendor_sysfs_graphics:s0
+ genfscon sysfs /devices/platform/soc/c440000.qcom,spmi/spmi-0/spmi0-02/c440000.qcom,spmi:qcom,pmi8998@2:qcom,qpnp-smb2/power_supply/wireless    u:object_r:sysfs_wireless_supply:s0
+-genfscon sysfs /devices/platform/soc/c440000.qcom,spmi/spmi-0/spmi0-03/c440000.qcom,spmi:qcom,pmi8998@3:qcom,leds@d000/leds/white    u:object_r:sysfs_graphics:s0
++genfscon sysfs /devices/platform/soc/c440000.qcom,spmi/spmi-0/spmi0-03/c440000.qcom,spmi:qcom,pmi8998@3:qcom,leds@d000/leds/white    u:object_r:vendor_sysfs_graphics:s0
+ genfscon sysfs /devices/platform/soc/soc:fingerprint_fpc/device_prepare        u:object_r:sysfs_fingerprint:s0
+ genfscon sysfs /devices/platform/soc/soc:fingerprint_fpc/fingerdown_wait       u:object_r:sysfs_fingerprint:s0
+ genfscon sysfs /devices/platform/soc/soc:fingerprint_fpc/irq                   u:object_r:sysfs_fingerprint:s0
+diff --git a/sepolicy/vendor/hal_bluetooth_qti.te b/sepolicy/vendor/hal_bluetooth_qti.te
+index be89f02..3716086 100644
+--- a/sepolicy/vendor/hal_bluetooth_qti.te
++++ b/sepolicy/vendor/hal_bluetooth_qti.te
+@@ -1 +1 @@
+-r_dir_file(hal_bluetooth_qti, vendor_convergence_data_file)
++# A17_OBSOLETE: r_dir_file(hal_bluetooth_qti, vendor_convergence_data_file)
+diff --git a/sepolicy/vendor/hal_camera_default.te b/sepolicy/vendor/hal_camera_default.te
+index 4002357..acedf21 100644
+--- a/sepolicy/vendor/hal_camera_default.te
++++ b/sepolicy/vendor/hal_camera_default.te
+@@ -17,5 +17,5 @@ get_prop(hal_camera_default, camera_ro_prop)
+ 
+ userdebug_or_eng(`
+   get_prop(hal_camera_default, camera_dbg_prop)
+-  get_prop(hal_camera_default, sensors_dbg_prop)
++  get_prop(hal_camera_default, vendor_sensors_dbg_prop)
+ ')
+diff --git a/sepolicy/vendor/hal_fingerprint_default.te b/sepolicy/vendor/hal_fingerprint_default.te
+index 09a2dc5..fd8307a 100644
+--- a/sepolicy/vendor/hal_fingerprint_default.te
++++ b/sepolicy/vendor/hal_fingerprint_default.te
+@@ -12,7 +12,7 @@ allow hal_fingerprint_default sysfs_graphics:dir search;
+ allow hal_fingerprint_default sysfs_graphics:file rw_file_perms;
+ 
+ set_prop(hal_fingerprint_default, vendor_fp_prop)
+-hal_client_domain(hal_fingerprint_default, hal_perf)
++hal_client_domain(hal_fingerprint_default, vendor_hal_perf)
+ 
+ # Ignore all logging requests
+ dontaudit hal_fingerprint storage_file:dir search;
+diff --git a/sepolicy/vendor/hal_imsrtp.te b/sepolicy/vendor/hal_imsrtp.te
+index e130c8d..0a4ed27 100644
+--- a/sepolicy/vendor/hal_imsrtp.te
++++ b/sepolicy/vendor/hal_imsrtp.te
+@@ -1 +1 @@
+-binder_call(hal_imsrtp, radio)
++binder_call(vendor_hal_imsrtp, radio)
+diff --git a/sepolicy/vendor/hal_power_default.te b/sepolicy/vendor/hal_power_default.te
+index 74a51fd..36303cd 100644
+--- a/sepolicy/vendor/hal_power_default.te
++++ b/sepolicy/vendor/hal_power_default.te
+@@ -2,4 +2,4 @@ allow hal_power_default input_device:dir r_dir_perms;
+ allow hal_power_default input_device:chr_file rw_file_perms;
+ 
+ # To do powerhint on nodes defined in powerhint.json
+-allow hal_power_default device_latency:chr_file rw_file_perms;
++# A17_OBSOLETE: allow hal_power_default device_latency:chr_file rw_file_perms;
+diff --git a/sepolicy/vendor/hal_sensors_default.te b/sepolicy/vendor/hal_sensors_default.te
+index 9b494b1..43443c8 100644
+--- a/sepolicy/vendor/hal_sensors_default.te
++++ b/sepolicy/vendor/hal_sensors_default.te
+@@ -4,9 +4,9 @@ allow hal_sensors_default sound_device:chr_file rw_file_perms;
+ allow hal_sensors_default audio_socket:sock_file rw_file_perms;
+ unix_socket_connect(hal_sensors_default, audio, hal_audio_default)
+ 
+-get_prop(hal_sensors_default, adsprpc_prop)
+-get_prop(hal_sensors_default, sensors_prop)
++get_prop(hal_sensors_default, vendor_adsprpc_prop)
++get_prop(hal_sensors_default, vendor_sensors_prop)
+ 
+ userdebug_or_eng(`
+-  get_prop(hal_sensors_default, sensors_dbg_prop)
++  get_prop(hal_sensors_default, vendor_sensors_dbg_prop)
+ ')
+diff --git a/sepolicy/vendor/mm-pp-daemon.te b/sepolicy/vendor/mm-pp-daemon.te
+index 733fe6e..3c3adee 100644
+--- a/sepolicy/vendor/mm-pp-daemon.te
++++ b/sepolicy/vendor/mm-pp-daemon.te
+@@ -1 +1 @@
+-get_prop(mm-pp-daemon, vendor_dpps_prop)
++# A17_OBSOLETE: get_prop(mm-pp-daemon, vendor_dpps_prop)
+diff --git a/sepolicy/vendor/property_contexts b/sepolicy/vendor/property_contexts
+index 6feef22..167a5d6 100644
+--- a/sepolicy/vendor/property_contexts
++++ b/sepolicy/vendor/property_contexts
+@@ -1,9 +1,9 @@
+ # Camera
+-camera.                     u:object_r:camera_prop:s0
+-persist.camera.             u:object_r:camera_prop:s0
++camera.                     u:object_r:vendor_camera_prop:s0
++persist.camera.             u:object_r:vendor_camera_prop:s0
+ persist.debug.sf.showfps    u:object_r:camera_dbg_prop:s0
+-persist.vendor.camera.      u:object_r:camera_prop:s0
+-vidhance.                   u:object_r:camera_prop:s0
++# A17_DUP: persist.vendor.camera.      u:object_r:vendor_camera_prop:s0
++vidhance.                   u:object_r:vendor_camera_prop:s0
+ 
+ # Display post processing
+ init.svc.ppd                             u:object_r:vendor_dpps_prop:s0
+@@ -42,7 +42,7 @@ ro.ril.oem.imei                u:object_r:vendor_deviceid_prop:s0
+ ro.ril.oem.meid                u:object_r:vendor_deviceid_prop:s0
+ 
+ # Sensors
+-persist.sensor.sardisable  u:object_r:sensors_prop:s0
++persist.sensor.sardisable  u:object_r:vendor_sensors_prop:s0
+ 
+ # Thermal
+ persist.sys.thermal.       u:object_r:thermal_engine_prop:s0
+diff --git a/sepolicy/vendor/radio.te b/sepolicy/vendor/radio.te
+index d2d13aa..963153e 100644
+--- a/sepolicy/vendor/radio.te
++++ b/sepolicy/vendor/radio.te
+@@ -1,8 +1,8 @@
+-allow radio { hal_datafactory_hwservice hal_iwlan_hwservice }:hwservice_manager find;
++# A17_NEVERALLOW: allow radio { vendor_hal_datafactory_hwservice vendor_hal_iwlan_hwservice }:hwservice_manager find;
+ allow radio { cameraserver_service mediaextractor_service mediaserver_service mediametrics_service drmserver_service audioserver_service }:service_manager find;
+ 
+-binder_call(radio, cnd)
++binder_call(radio, vendor_cnd)
+ binder_call(radio, gpuservice)
+-binder_call(radio, hal_imsrtp)
++binder_call(radio, vendor_hal_imsrtp)
+ 
+-get_prop(radio, qcom_ims_prop)
++# A17_OBSOLETE: get_prop(radio, qcom_ims_prop)
+diff --git a/sepolicy/vendor/rild.te b/sepolicy/vendor/rild.te
+index 4de4e36..41a6562 100644
+--- a/sepolicy/vendor/rild.te
++++ b/sepolicy/vendor/rild.te
+@@ -4,4 +4,4 @@ dontaudit rild vendor_file:file ioctl;
+ set_prop(rild, vendor_deviceid_prop)
+ 
+ # Allow binder communication with qtidataservices_app
+-binder_call(rild, qtidataservices_app)
++binder_call(rild, vendor_qtidataservices_app)
+diff --git a/sepolicy/vendor/sensors.te b/sepolicy/vendor/sensors.te
+index f406084..2f49bff 100644
+--- a/sepolicy/vendor/sensors.te
++++ b/sepolicy/vendor/sensors.te
+@@ -1 +1 @@
+-allow sensors proc_tp:file r_file_perms;
++allow vendor_sensors proc_tp:file r_file_perms;
+diff --git a/sepolicy/vendor/thermal-engine.te b/sepolicy/vendor/thermal-engine.te
+index 6ef661d..0dbabc6 100644
+--- a/sepolicy/vendor/thermal-engine.te
++++ b/sepolicy/vendor/thermal-engine.te
+@@ -1,10 +1,10 @@
+-allow thermal-engine thermal_data_file:dir rw_dir_perms;
+-allow thermal-engine thermal_data_file:file create_file_perms;
++allow vendor_thermal-engine thermal_data_file:dir rw_dir_perms;
++allow vendor_thermal-engine thermal_data_file:file create_file_perms;
+ 
+-allow thermal-engine self:capability { chown fowner };
+-allow thermal-engine sysfs_devfreq:dir r_dir_perms;
++allow vendor_thermal-engine self:capability { chown fowner };
++allow vendor_thermal-engine sysfs_devfreq:dir r_dir_perms;
+ 
+-set_prop(thermal-engine, thermal_engine_prop)
++set_prop(vendor_thermal-engine, thermal_engine_prop)
+ 
+-dontaudit thermal-engine sysfs:dir read;
+-dontaudit thermal-engine self:capability dac_override;
++dontaudit vendor_thermal-engine sysfs:dir read;
++dontaudit vendor_thermal-engine self:capability dac_override;
+diff --git a/sepolicy/vendor/vendor_init.te b/sepolicy/vendor/vendor_init.te
+index 9801597..dfaadf1 100644
+--- a/sepolicy/vendor/vendor_init.te
++++ b/sepolicy/vendor/vendor_init.te
+@@ -1,5 +1,5 @@
+ # Allow vendor_init to write to sysfs_ssr_toggle
+-allow vendor_init sysfs_ssr_toggle:file w_file_perms;
++allow vendor_init vendor_sysfs_ssr_toggle:file w_file_perms;
+ 
+ allow vendor_init proc_sched:file w_file_perms;
+ allow vendor_init proc_watermark_scale_factor:file w_file_perms;
+diff --git a/sepolicy/vendor/vold.te b/sepolicy/vendor/vold.te
+index 9cd14b3..77dbf3f 100644
+--- a/sepolicy/vendor/vold.te
++++ b/sepolicy/vendor/vold.te
+@@ -1,2 +1,2 @@
+ # For setting read_ahead_kb
+-allow vold sysfs_mmc_host:file w_file_perms;
++allow vold vendor_sysfs_mmc_host:file w_file_perms;
+diff --git a/sepolicy/vendor/vppservice.te b/sepolicy/vendor/vppservice.te
+index 9a39868..00b43a2 100644
+--- a/sepolicy/vendor/vppservice.te
++++ b/sepolicy/vendor/vppservice.te
+@@ -1 +1 @@
+-hal_client_domain(vendor_vppservice, hal_capabilityconfigstore_qti)
++hal_client_domain(vendor_vppservice, vendor_hal_capabilityconfigstore_qti)
+diff --git a/sepolicy/vendor/wcnss_service.te b/sepolicy/vendor/wcnss_service.te
+index 1f9555b..33078bd 100644
+--- a/sepolicy/vendor/wcnss_service.te
++++ b/sepolicy/vendor/wcnss_service.te
+@@ -1,2 +1,2 @@
+-allow wcnss_service vendor_convergence_data_file:dir create_dir_perms;
+-allow wcnss_service vendor_convergence_data_file:file create_file_perms;
++allow vendor_wcnss_service vendor_convergence_data_file:dir create_dir_perms;
++allow vendor_wcnss_service vendor_convergence_data_file:file create_file_perms;
+diff --git a/vendor.prop b/vendor.prop
+index 8a741d7..f19dfd0 100644
+--- a/vendor.prop
++++ b/vendor.prop
+@@ -184,3 +184,7 @@ vendor.usb.use_gadget_hal=1
+ 
+ # Zygote
+ zygote.critical_window.minute=10
++
++# Android 17 Material 3 Expressive background blur
++ro.surface_flinger.supports_background_blur=1
++ro.sf.blurs_are_expensive=0
